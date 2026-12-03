@@ -7,8 +7,11 @@
 // and the skid hiss follows the player's tyres.
 
 import { STEP } from './config.js';
+import { LAUNCH } from './config.js';
+import { makeRecords, drawRecordsPanel } from './records.js';
 import { buildTrack, buildDecorations, buildCornerNames, buildBoostPads } from './track.js';
 import { makeRace, stepRace, playerPosition, isFinalLap, PHASE_FINISHED } from './race.js';
+import { PHASE_RACING } from './race.js';
 import { driverControls, DRIVERS } from './ai.js';
 import { bindInput, playerControls, wasPressed, mouseState } from './input.js';
 import { unlockAudio, engineSound, skidSound, countdownBeep, lapChime, finishArpeggio, boostSound, bumpSound, setMuted, isMuted } from './audio.js';
@@ -33,11 +36,14 @@ const SCREEN_RESULTS = 'results';
 
 let screen = SCREEN_TITLE;
 let race = makeRace(track);
+const records = makeRecords();
 let paused = false;
 let finishCelebration = 0;
 
 function startRace() {
   race = makeRace(track);
+  race.records = records;
+  race.launchArmed = true;
   // Clear the skid layer and the dust for the new race.
   skidCanvas.getContext('2d').clearRect(0, 0, skidCanvas.width, skidCanvas.height);
   particles.length = 0;
@@ -58,6 +64,16 @@ function pointIn(rect, mouse) {
 function announce(text) {
   const status = document.getElementById('status');
   if (status) status.textContent = text;
+}
+
+/** A small gold note across the top while the launch profiles are live. */
+function drawLaunchNote() {
+  const profile = LAUNCH.profiles[0];
+  ctx.fillStyle = 'rgb(255, 210, 62)';
+  ctx.font = '700 22px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`Launch: ${profile.label} — keep the throttle pinned`, canvas.width / 2, 64);
+  ctx.textAlign = 'start';
 }
 
 /** Dust, smoke and flames for one car after one step, from what it just did. */
@@ -151,6 +167,8 @@ function frame(stamp) {
   drawRace(ctx, canvas, worldCanvas, skidCanvas, race, particles);
   if (screen === SCREEN_TITLE) drawTitle(ctx, canvas, mouse);
   if (screen === SCREEN_RESULTS) drawResults(ctx, canvas, race, mouse);
+  if (screen === SCREEN_RESULTS) drawRecordsPanel(ctx, canvas, records);
+  if (screen === SCREEN_RACE && race.launchArmed && race.phase === PHASE_RACING && race.time < LAUNCH.windowSeconds) drawLaunchNote();
   if (paused && screen === SCREEN_RACE) {
     ctx.fillStyle = 'rgba(10, 10, 14, 0.5)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);

@@ -1,43 +1,62 @@
-// Dustline Circuit, handed in. The game itself is the static site in game/
-// (open game/index.html in a desktop browser and drive); this program is the
-// courier: it copies game/ and screenshots/ into the output directory and
-// writes dossier.json there with the vendored make.fun library, exactly the
-// bytes the grader's gate re-derives and compares.
+// Dustline Circuit, as handed in. The playable game is the static site
+// under game/ — open game/index.html in a desktop browser and drive. This
+// little program is only the courier: it carries game/ and screenshots/
+// into the directory the grader points at, then asks the vendored make.fun
+// helper to write dossier.json there, the same bytes the grading gate
+// re-derives and checks for itself.
 //
-// Run it the way the grader does, from the repository root:
+// Run it from the repository root, the way the grader runs it:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// (Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output.)
+// Away from the grader, MAKEFUN_OUTPUT_DIR stands in for /output.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+} from 'node:fs';
+import { join as joinPath } from 'node:path';
+import { fileURLToPath as urlToPath } from 'node:url';
+import {
+  buildDossier,
+  DossierError,
+} from './vendor/makefun-game.ts';
+import type { DossierCaps } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const repoRoot = urlToPath(new URL('.', import.meta.url));
+const destination = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The caps the sealed gate scores against: keep the dossier inside them or
-// buildDossier refuses and no dossier is written at all.
-const caps: DossierCaps = {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
-};
-
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) {
-  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+// The sealed gate scores the dossier against these ceilings. Step outside
+// them and buildDossier refuses, leaving no dossier.json behind at all.
+function dossierCaps(): DossierCaps {
+  return { text_max_bytes: 163840, screenshots: { max: 4, max_bytes: 262144 }, game_max_files: 993, game_max_bytes: 50331648, game_path_max_bytes: 1000 };
 }
 
+function copyTree(fromDir: string, toDir: string): void {
+  mkdirSync(toDir, { recursive: true });
+  cpSync(fromDir, toDir, { recursive: true });
+}
+
+function handIn(): void {
+  copyTree(joinPath(repoRoot, 'game'), joinPath(destination, 'game'));
+  mkdirSync(joinPath(destination, 'screenshots'), { recursive: true });
+  if (existsSync(joinPath(repoRoot, 'screenshots'))) {
+    cpSync(joinPath(repoRoot, 'screenshots'), joinPath(destination, 'screenshots'), { recursive: true });
+  }
+  const dossier = buildDossier(destination, dossierCaps());
+  writeFileSync(joinPath(destination, 'dossier.json'), dossier);
+}
+
+mkdirSync(destination, { recursive: true });
+
 try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-  console.log(`main.ts: handed in game/ and screenshots/ with dossier.json in ${out}`);
-} catch (err) {
-  if (!(err instanceof DossierError)) throw err;
-  console.error(`main.ts: no dossier.json written: ${err.message}`);
-  process.exitCode = 1;
+  handIn();
+  console.log(`main.ts: game/ and screenshots/ handed in, dossier.json written in ${destination}`);
+} catch (error) {
+  if (error instanceof DossierError) {
+    console.error(`main.ts: dossier.json not written: ${error.message}`);
+    process.exitCode = 1;
+  } else {
+    throw error;
+  }
 }

@@ -7,6 +7,7 @@
 // banks charge that fires the car out of the corner when the handbrake lifts.
 
 import { CAR, HANDLING, DRIFT } from './config.js';
+import { LAUNCH } from './config.js';
 
 /** A fresh car at a place and heading. Controls are filled in each step. */
 export function makeCar(x, y, angle, paintIndex) {
@@ -34,12 +35,31 @@ export function makeCar(x, y, angle, paintIndex) {
     lap: 1,
     finished: false,
     finishTime: 0,
+    // Launch profile: armed at the green light, spent in the first seconds.
+    launchLeft: 0,
+    launchRamp: 0,
   };
 }
 
 /** Speed along the nose, signed (negative rolling backwards). */
 export function forwardSpeed(car) {
   return car.vx * Math.cos(car.angle) + car.vy * Math.sin(car.angle);
+}
+
+/**
+ * Arm a car's launch profile at the green light: a one-off shove along the
+ * nose from its kick, plus a ramp of extra acceleration that stepCar spends
+ * over the opening seconds. Each car on the grid launches its own way.
+ */
+export function armLaunch(car) {
+  const profile = LAUNCH.profiles[car.paintIndex] || LAUNCH.profiles[0];
+  const cos = Math.cos(car.angle);
+  const sin = Math.sin(car.angle);
+  car.vx += cos * profile.kick;
+  car.vy += sin * profile.kick;
+  car.launchRamp = profile.ramp;
+  car.launchLeft = LAUNCH.windowSeconds;
+  return profile;
 }
 
 /** Total speed, for the speedometer and the engine note. */
@@ -99,6 +119,13 @@ export function stepCar(car, controls, dt, onRoad) {
   car.throttle = controls.throttle;
   car.brake = controls.brake;
   car.drift = controls.drift;
+
+  // Launch ramp: for the first seconds after the green light the car gets
+  // extra shove from its launch profile, then the profile is spent.
+  if (car.launchLeft > 0) {
+    car.launchLeft -= dt;
+    fwd += car.accel * car.launchRamp * dt;
+  }
 
   // Drag: aerodynamic, rolling, and the heavy drag of dirt and scrub. A
   // boost lets the car run past its own top speed until it bleeds off.

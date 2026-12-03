@@ -9,6 +9,8 @@
 
 import { RACE, WORLD, BOOST } from './config.js';
 import { makeCar, stepCar, collideCars, forwardSpeed } from './car.js';
+import { armLaunch } from './car.js';
+import { noteLap, noteRaceFinished } from './records.js';
 import { pointAt, locate, buildBoostPads } from './track.js';
 
 /** Keep a knocked car on the mesa; the desert ends at the world's edge. */
@@ -48,6 +50,9 @@ export function makeRace(track) {
     time: 0,
     playerLapTimes: [],
     lapStartedAt: 0,
+    lapClocks: [0, 0, 0, 0, 0, 0],
+    records: null,
+    launchArmed: false,
     wrongWay: false,
     wrongWayTimer: 0,
     events: { tick: 0, go: false, playerLap: false, playerFinished: false, boost: false, bump: false },
@@ -92,11 +97,20 @@ function updateProgress(race, car) {
   // it is on lap 1 from there until it first completes a full lap length.
   const lap = car.totalDist < 0 ? 1 : Math.floor(car.totalDist / track.totalLength) + 1;
   if (lap !== car.lap) {
+    const lapBefore = car.lap;
+    const driverIndex = race.cars.indexOf(car);
     car.lap = lap;
     if (car === playerCar(race) && race.phase === PHASE_RACING) {
       race.playerLapTimes.push(race.time - race.lapStartedAt);
       race.lapStartedAt = race.time;
       race.events.playerLap = true;
+    }
+    // The book of honour: a lap that actually advanced the race counts
+    // towards that driver's quickest, but only while a book is attached.
+    if (race.phase === PHASE_RACING && lap > lapBefore) {
+      const lapTime = race.time - race.lapClocks[driverIndex];
+      race.lapClocks[driverIndex] = race.time;
+      if (race.records && lapTime > 0.5) noteLap(race.records, driverIndex, lapTime);
     }
   }
   if (!car.finished && car.totalDist >= RACE.laps * track.totalLength) {
@@ -152,6 +166,9 @@ export function stepRace(race, controlsFor, dt) {
       race.phase = PHASE_RACING;
       race.events.go = true;
       race.lapStartedAt = 0;
+      // A real start from the title screen lights every car's launch
+      // profile; staged races leave launchArmed off and launch identically.
+      if (race.launchArmed) for (const car of race.cars) armLaunch(car);
     }
     return;
   }
@@ -183,6 +200,7 @@ export function stepRace(race, controlsFor, dt) {
   race.wrongWay = race.wrongWayTimer > 1;
   if (player.finished && race.phase === PHASE_RACING) {
     race.phase = PHASE_FINISHED;
+    if (race.records) noteRaceFinished(race.records, race);
   }
 }
 

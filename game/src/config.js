@@ -112,3 +112,22 @@ export const PAINTS = [
 
 /** Fixed-step simulation: the same step the screenshots stage with. */
 export const STEP = 1 / 60;
+
+/**
+ * Launch profiles: how each car leaves the line when the lights go out,
+ * player first. `kick` is a one-off shove the instant the race starts;
+ * `ramp` is extra acceleration banked over the opening seconds. A big kick
+ * with a flat ramp is a rocket that fades; a small kick with a steep ramp
+ * is the steady starter that reels the rockets back in.
+ */
+export const LAUNCH = {
+  windowSeconds: 2.5,
+  profiles: [
+    { kick: 55, ramp: 0.25, label: 'Balanced getaway' },
+    { kick: 95, ramp: 0.1, label: 'Rocket launch' },
+    { kick: 30, ramp: 0.45, label: 'Steady surge' },
+    { kick: 70, ramp: 0.2, label: 'Smooth pull-away' },
+    { kick: 105, ramp: 0.05, label: 'Standing-start rocket' },
+    { kick: 40, ramp: 0.35, label: 'Patient charger' },
+  ],
+};
